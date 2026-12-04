@@ -32,6 +32,7 @@ extension EntitlementContainer {
         HealthKitEntitlement.self,
         TimeSensitiveNotificationsEntitlement.self,
         CommunicationNotificationsEntitlement.self,
+        SignInWithAppleEntitlement.self,
     ]
 }
 
@@ -218,4 +219,19 @@ public struct CommunicationNotificationsEntitlement: Entitlement, RawRepresentab
 
     public var rawValue: Bool
     public init(rawValue: Bool) { self.rawValue = rawValue }
+}
+
+public struct SignInWithAppleEntitlement: Entitlement, RawRepresentable {
+    public static let identifier = "com.apple.developer.applesignin"
+
+    public var rawValue: [String]
+    public init(rawValue: [String]) { self.rawValue = rawValue }
+
+    public init(from decoder: Decoder) throws {
+        rawValue = try decoder.singleValueContainer().decode([String].self)
+    }
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
 }

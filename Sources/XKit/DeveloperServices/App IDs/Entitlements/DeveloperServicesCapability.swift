@@ -172,3 +172,9 @@ extension CommunicationNotificationsEntitlement: EntitlementWithCapability {
         DeveloperServicesCapability(rawName: "USERNOTIFICATIONS_COMMUNICATION", isFree: false)
     }
 }
+
+extension SignInWithAppleEntitlement: EntitlementWithCapability {
+    var capability: DeveloperServicesCapability {
+        DeveloperServicesCapability(.appleIdAuth, isFree: false)
+    }
+}
