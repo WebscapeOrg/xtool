@@ -13,6 +13,6 @@ private struct PersistentDirectoryProvider: DependencyKey, Sendable {
 extension DependencyValues {
     public var persistentDirectory: URL {
         get { self[PersistentDirectoryProvider.self].directory }
-        set { self[PersistentDirectoryProvider.self].directory = newValue }
+        set { self[PersistentDirectoryProvider.self] = PersistentDirectoryProvider(directory: newValue) }
     }
 }
