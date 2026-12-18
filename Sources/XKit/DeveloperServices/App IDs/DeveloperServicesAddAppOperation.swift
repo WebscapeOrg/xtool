@@ -46,6 +46,14 @@ public struct DeveloperServicesAddAppOperation: DeveloperServicesOperation {
         self.root = root
     }
 
+    static func keychainGroup(_ requested: String?, for app: URL, root: URL) -> String? {
+        let target = app.standardizedFileURL
+        guard target.path == root.standardizedFileURL.path, target.pathExtension.lowercased() == "app" else {
+            return nil
+        }
+        return requested
+    }
+
     /// Registers the app with the given entitlements
     private func upsertApp(
         bundleID: String,
@@ -214,9 +222,11 @@ public struct DeveloperServicesAddAppOperation: DeveloperServicesOperation {
         let newBundleID = appID.attributes!.identifier!
 
         let teamID = try signingInfo.certificate.teamID()
+        let sharedGroup = Self.keychainGroup(sharedKeychainGroup, for: app, root: root)
         try entitlements.update(
             teamID: .init(rawValue: teamID),
-            bundleID: newBundleID
+            bundleID: newBundleID,
+            sharedGroup: sharedGroup
         )
         // set get-task-allow to YES, required for dev certs
         try entitlements.updateEntitlements { ents in
@@ -305,6 +315,13 @@ public struct DeveloperServicesAddAppOperation: DeveloperServicesOperation {
             signingInfo: signingInfo,
             entitlements: entitlements
         ).perform()
+
+        if let sharedGroup {
+            let grants = try ProfileReuse.dictionary(mobileprovision.digest().entitlements)
+            guard ProfileReuse.grants(grants[KeychainAccessGroupsEntitlement.identifier], sharedGroup) else {
+                throw Signer.Error.signer("The provisioning profile does not grant the shared Keychain group")
+            }
+        }
 
         return ProvisioningInfo(
             newBundleID: newBundleID,

@@ -1,5 +1,5 @@
 {
-  "originHash" : "302c1463e9610467008d974ca099e65704bfa0c988b88c1061d2602cdc011a40",
+  "originHash" : "a7e61b5ed1a945ee9a102dc81356afdaee9ba92ba87e301cbeba98a37ace8385",
   "pins" : [
     {
       "identity" : "aexml",
@@ -492,7 +492,7 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/WebscapeOrg/zsign",
       "state" : {
-        "revision" : "c08d3620584366b08a9a4efdf2739807ec91c0a5"
+        "revision" : "c1b0d6bd63d8536c7fffabae786dd10f02805f7a"
       }
     }
   ],

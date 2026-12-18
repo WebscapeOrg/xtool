@@ -56,7 +56,18 @@ public actor Signer {
     }
 
     public static func first() throws -> Signer {
-        try all().first.orThrow(Error.notFound)
+        try selected(perBundle: sharedKeychainGroup != nil)
+    }
+
+    static func selected(perBundle: Bool) throws -> Signer {
+        var current = get_signers()
+        while let candidate = current {
+            if (String(cString: candidate.pointee.name) == "zsign-per-bundle") == perBundle {
+                return Signer(signer: UncheckedSendable(candidate))
+            }
+            current = candidate.pointee.next
+        }
+        throw Error.notFound
     }
 
     private func _sign(
@@ -68,7 +79,7 @@ public actor Signer {
         let encoder = PropertyListEncoder()
         encoder.outputFormat = .xml
         let entsArray: [entitlements_data_t] = try entitlementMapping.map { url, ents in
-            try url.withUnsafeFileSystemRepresentation { bundlePath in
+            try url.standardizedFileURL.withUnsafeFileSystemRepresentation { bundlePath in
                 guard let bundlePath = bundlePath else { throw Error.badFilePath }
                 return try encoder.encode(ents).withUnsafeBytes { bytes in
                     let copy = UnsafeMutableBufferPointer<UInt8>.allocate(capacity: bytes.count)
@@ -146,19 +157,39 @@ public actor Signer {
         }
     }
 
+    static func targets(
+        app: URL,
+        claims entitlementMapping: [URL: Entitlements],
+        separate: Bool
+    ) throws -> [URL: Entitlements] {
+        var mapping: [URL: Entitlements] = [:]
+        let root = app.standardizedFileURL.path
+        var paths = Set<String>()
+        for (url, claims) in entitlementMapping {
+            let path = url.standardizedFileURL.path
+            guard separate || path == root else { continue }
+            guard paths.insert(path).inserted else { throw Error.signer("Duplicate bundle entitlements") }
+            mapping[url] = claims
+        }
+        guard !mapping.isEmpty else { throw Error.signer("Missing signing entitlements") }
+        return mapping
+    }
+
     public func sign(
         app: URL,
         identity: Identity,
         entitlementMapping: [URL: Entitlements],
         progress: @escaping (Double?) -> Void
     ) async throws {
-        // TODO: #131: update Zupersign to handle multiple entitlements files
-        // this is a temp hack to just pass along the root app entitlements
-        let entitlementMapping = entitlementMapping.filter { $0.key.path == app.path }
+        let separate = name == "zsign-per-bundle"
+        guard separate || sharedKeychainGroup == nil else {
+            throw Error.signer("Shared Keychain access requires per-bundle signing")
+        }
+        let mapping = try Self.targets(app: app, claims: entitlementMapping, separate: separate)
         try self._sign(
-            app: app,
+            app: app.standardizedFileURL,
             identity: identity,
-            entitlementMapping: entitlementMapping,
+            entitlementMapping: mapping,
             progress: progress
         )
     }

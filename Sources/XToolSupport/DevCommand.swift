@@ -25,6 +25,12 @@ struct PackOperation {
     var buildOptions = BuildOptions(configuration: .debug)
     var xcode = false
 
+    static func complete(_ mapping: inout [URL: Entitlements], missing: [URL]) throws {
+        for url in missing {
+            mapping[url] = try Entitlements(entitlements: [])
+        }
+    }
+
     @discardableResult
     func run() async throws -> URL {
         // TODO: support running inside a child directory
@@ -90,7 +96,7 @@ struct PackOperation {
             .allProducts
             .compactMap { p in p.entitlementsPath.map { (p, $0) } }
         if !productsWithEntitlements.isEmpty {
-            let mapping = try await withThrowingTaskGroup(of: (URL, Entitlements).self) { group in
+            var mapping = try await withThrowingTaskGroup(of: (URL, Entitlements).self) { group in
                 for (product, path) in productsWithEntitlements {
                     group.addTask {
                         let data = try await Data(reading: URL(fileURLWithPath: path))
@@ -101,6 +107,8 @@ struct PackOperation {
                 }
                 return try await group.reduce(into: [:]) { $0[$1.0] = $1.1 }
             }
+            let missing = plan.allProducts.filter { $0.entitlementsPath == nil }.map { $0.directory(inApp: bundle) }
+            try Self.complete(&mapping, missing: missing)
             print("Applying entitlements...")
             try await Signer.first().sign(
                 app: bundle,
