@@ -59,6 +59,12 @@ public actor Signer {
         try selected(perBundle: sharedKeychainGroup != nil)
     }
 
+    /// The signer for `app`. An embedded Watch app claims other entitlements than its iPhone app,
+    /// so the two are signed separately.
+    public static func first(for app: URL) throws -> Signer {
+        try selected(perBundle: sharedKeychainGroup != nil || !WatchApps.embedded(in: app).isEmpty)
+    }
+
     static func selected(perBundle: Bool) throws -> Signer {
         var current = get_signers()
         while let candidate = current {

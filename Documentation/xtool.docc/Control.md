@@ -140,3 +140,21 @@ entitlementsPath: App.entitlements
 > - Many entitlements require specific "Capabilities" to be enabled on your app in the Developer Services portal. xtool handles this for you, but we need to add code to xtool for each Entitlement-Capability mapping. If you run into a Capability that we don't handle yet, please let us know.
 >
 > Entitlements are a large surface area. If you find any bugs or missing functionality, please [create a GitHub Issue](https://github.com/xtool-org/xtool/issues/new/choose).
+
+## Apple Watch app
+
+xtool doesn't build for watchOS, but it can embed a Watch app that Xcode has built. Build it with
+`xcodebuild -sdk watchos CODE_SIGNING_ALLOWED=NO`, then name the `.app` in `xtool.yml`:
+
+```yaml
+watchApp:
+  path: Watch/build/MyWatchApp.app
+  entitlementsPath: Watch/MyWatchApp.entitlements
+```
+
+xtool copies it to `Watch/` in your app, signs it with its own profile and entitlements, and sets its
+`WKCompanionAppBundleIdentifier` to the bundle ID your iPhone app is signed with. The Watch app's bundle ID must start
+with the iPhone app's, and app extensions inside the Watch app are not supported.
+
+The Watch has to be registered with your developer account: `xtool ds devices register --udid <UDID> --name <name>`.
+Only the Watch app's profile includes Watches.

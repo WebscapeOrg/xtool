@@ -71,6 +71,7 @@ public struct AutoSigner {
                 else { throw Error.errorReading(infoPlist.lastPathComponent) }
             let nsDict = NSMutableDictionary(dictionary: dict)
             nsDict["CFBundleIdentifier"] = info.newBundleID
+            WatchApps.setCompanion(mainInfo.newBundleID, in: nsDict)
             guard nsDict.write(to: infoPlist, atomically: true) else {
                 throw Error.errorWriting(infoPlist.lastPathComponent)
             }
@@ -85,7 +86,8 @@ public struct AutoSigner {
         let entitlements = provisioningDict.mapValues(\.entitlements)
 
         status(NSLocalizedString("signer.signing", value: "Signing", comment: ""))
-        try await context.signer.sign(
+        let signer = WatchApps.embedded(in: app).isEmpty ? context.signer : try Signer.first(for: app)
+        try await signer.sign(
             app: app,
             identity: .real(signingInfo.certificate, signingInfo.privateKey),
             entitlementMapping: entitlements,

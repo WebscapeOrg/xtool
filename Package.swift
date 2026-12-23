@@ -157,6 +157,7 @@ let package = Package(
         .testTarget(
             name: "XToolTests",
             dependencies: [
+                "PackLib",
                 "XKit",
                 "XToolSupport",
             ],

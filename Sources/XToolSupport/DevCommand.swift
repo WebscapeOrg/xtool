@@ -92,25 +92,26 @@ struct PackOperation {
         // Before any signature, so the ad hoc one below and `--sign`'s both cover the metadata.
         try await AppIntentsMetadata(buildSettings: buildSettings, plan: plan).generate(inApp: bundle)
 
-        let productsWithEntitlements = plan
-            .allProducts
-            .compactMap { p in p.entitlementsPath.map { (p, $0) } }
-        if !productsWithEntitlements.isEmpty {
+        let watchApp = plan.watchApp.map { ($0.directory(inApp: bundle), $0.entitlementsPath) }
+        let bundles = plan.allProducts.map { ($0.directory(inApp: bundle), $0.entitlementsPath) }
+            + [watchApp].compactMap(\.self)
+        let bundlesWithEntitlements = bundles.compactMap { url, path in path.map { (url, $0) } }
+        if !bundlesWithEntitlements.isEmpty {
             var mapping = try await withThrowingTaskGroup(of: (URL, Entitlements).self) { group in
-                for (product, path) in productsWithEntitlements {
+                for (url, path) in bundlesWithEntitlements {
                     group.addTask {
                         let data = try await Data(reading: URL(fileURLWithPath: path))
                         let decoder = PropertyListDecoder()
                         let entitlements = try decoder.decode(Entitlements.self, from: data)
-                        return (product.directory(inApp: bundle), entitlements)
+                        return (url, entitlements)
                     }
                 }
                 return try await group.reduce(into: [:]) { $0[$1.0] = $1.1 }
             }
-            let missing = plan.allProducts.filter { $0.entitlementsPath == nil }.map { $0.directory(inApp: bundle) }
+            let missing = bundles.filter { $0.1 == nil }.map(\.0)
             try Self.complete(&mapping, missing: missing)
             print("Applying entitlements...")
-            try await Signer.first().sign(
+            try await Signer.first(for: bundle).sign(
                 app: bundle,
                 identity: .adhoc,
                 entitlementMapping: mapping,

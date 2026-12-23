@@ -118,7 +118,7 @@ public struct Planner: Sendable {
                 app.resources.append(resource)
             }
         }
-        return Plan(app: app, extensions: extensionProducts)
+        return Plan(app: app, extensions: extensionProducts, watchApp: schema.watchApp)
     }
 
     // swiftlint:disable cyclomatic_complexity function_parameter_count
@@ -315,6 +315,7 @@ public struct Planner: Sendable {
 public struct Plan: Sendable {
     public var app: Product
     public var extensions: [Product]
+    public var watchApp: PackSchema.WatchApp?
 
     public var allProducts: [Product] {
         [app] + extensions

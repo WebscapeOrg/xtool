@@ -112,6 +112,15 @@ public struct Packer: Sendable {
             isDirectory: true
         )
 
+        if let watchApp = plan.watchApp {
+            let destination = watchApp.directory(inApp: outputURL)
+            try FileManager.default.createDirectory(
+                at: destination.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            try FileManager.default.copyItem(at: URL(fileURLWithPath: watchApp.path), to: destination)
+        }
+
         try await withThrowingTaskGroup(of: Void.self) { group in
             for product in plan.allProducts {
                 try pack(

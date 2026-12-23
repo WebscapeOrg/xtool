@@ -23,7 +23,7 @@ private func fixtureBase64(_ name: String) throws -> String {
     try fixture(name).base64EncodedString()
 }
 
-private func performProfileOperation(fake: ProfileAPIFake) async throws -> Mobileprovision {
+private func performProfileOperation(fake: ProfileAPIFake, includesWatches: Bool = false) async throws -> Mobileprovision {
     try await withDependencies {
         $0.developerAPIClientOverride = DeveloperAPIClient(
             serverURL: URL(string: "https://example.test")!,
@@ -47,7 +47,8 @@ private func performProfileOperation(fake: ProfileAPIFake) async throws -> Mobil
             context: context,
             bundleID: "com.example.app",
             signingInfo: signingInfo,
-            entitlements: entitlements
+            entitlements: entitlements,
+            includesWatches: includesWatches
         ).perform()
     }
 }
@@ -199,10 +200,34 @@ private func performProfileOperation(fake: ProfileAPIFake) async throws -> Mobil
     #expect(!calls.contains { $0.hasPrefix("profiles_deleteInstance") })
 }
 
+@Test(arguments: [false, true])
+func aRegisteredWatchChangesOnlyAWatchAppsProfile(includesWatches: Bool) async throws {
+    let fake = try ProfileAPIFake(
+        profileIDs: ["DEV"],
+        devices: [
+            .init(status: "ENABLED", udid: profileDevice),
+            .init(status: "ENABLED", udid: "WATCH", deviceClass: "APPLE_WATCH"),
+        ]
+    )
+    // The fixture's profile lacks the Watch, so a Watch app's build asks for a new one, and the
+    // fake answers with the same fixture, which the operation refuses.
+    if includesWatches {
+        await #expect(throws: DeveloperServicesFetchProfileOperation.Errors.self) {
+            try await performProfileOperation(fake: fake, includesWatches: true)
+        }
+    } else {
+        _ = try await performProfileOperation(fake: fake)
+    }
+    let calls = fake.recordedCalls()
+    #expect(calls.contains { $0.hasPrefix("profiles_createInstance") } == includesWatches)
+    #expect(!calls.contains { $0.hasPrefix("profiles_deleteInstance") })
+}
+
 private final class ProfileAPIFake: ClientTransport, @unchecked Sendable {
     struct Device {
         let status: String?
         let udid: String?
+        var deviceClass = "IPHONE"
     }
 
     let profileIDs: [String]
@@ -269,7 +294,7 @@ private final class ProfileAPIFake: ClientTransport, @unchecked Sendable {
             let records = devices.map { device -> String in
                 let status = device.status.map { #","status":"\#($0)""# } ?? ""
                 let udid = device.udid.map { #","udid":"\#($0)""# } ?? ""
-                return #"{"type":"devices","id":"\#(device.udid ?? "MISSING-UDID")","attributes":{"deviceClass":"IPHONE"\#(status)\#(udid)}}"#
+                return #"{"type":"devices","id":"\#(device.udid ?? "MISSING-UDID")","attributes":{"deviceClass":"\#(device.deviceClass)"\#(status)\#(udid)}}"#
             }.joined(separator: ",")
             return json(#"{"data":[\#(records)],"links":{"self":"https://example.test/v1/devices"}}"#)
         case "profiles_getInstance":

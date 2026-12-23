@@ -27,11 +27,20 @@ public struct DeveloperServicesFetchProfileOperation: DeveloperServicesOperation
     /// The entitlements the app is signed with, after its app groups are renamed,
     /// which an existing profile has to grant before it is reused.
     public let entitlements: Entitlements
-    public init(context: SigningContext, bundleID: String, signingInfo: SigningInfo, entitlements: Entitlements) {
+    /// Whether the profile covers the team's Apple Watches as well as its iPhones and iPads.
+    public let includesWatches: Bool
+    public init(
+        context: SigningContext,
+        bundleID: String,
+        signingInfo: SigningInfo,
+        entitlements: Entitlements,
+        includesWatches: Bool = false
+    ) {
         self.context = context
         self.bundleID = bundleID
         self.signingInfo = signingInfo
         self.entitlements = entitlements
+        self.includesWatches = includesWatches
     }
 
     public func perform() async throws -> Mobileprovision {
@@ -61,7 +70,7 @@ public struct DeveloperServicesFetchProfileOperation: DeveloperServicesOperation
         .map(\.data)
         .reduce(into: [], +=)
         .filter {
-            $0.attributes?.deviceClass?.value1?.supportsIOSApps == true
+            $0.attributes?.deviceClass?.value1?.isCovered(includingWatches: includesWatches) == true
                 && $0.attributes?.status?.value1 == .enabled
         }
         guard devices.allSatisfy({ $0.attributes?.udid != nil }) else { throw Errors.invalidDeviceData }
@@ -208,9 +217,10 @@ public struct DeveloperServicesFetchProfileOperation: DeveloperServicesOperation
 }
 
 extension Components.Schemas.Device.AttributesPayload.DeviceClassPayload.Value1Payload {
-    fileprivate var supportsIOSApps: Bool {
+    fileprivate func isCovered(includingWatches: Bool) -> Bool {
         switch self {
         case .ipad, .iphone, .ipod: true
+        case .appleWatch: includingWatches
         default: false
         }
     }

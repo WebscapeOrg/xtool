@@ -9,6 +9,7 @@ struct DSDevicesCommand: AsyncParsableCommand {
         abstract: "Interact with devices",
         subcommands: [
             DSDevicesListCommand.self,
+            DSDevicesRegisterCommand.self,
         ],
         defaultSubcommand: DSDevicesListCommand.self
     )
@@ -65,5 +66,25 @@ struct DSDevicesListCommand: AsyncParsableCommand {
                 print("  added date: \(addedDate.formatted(.dateTime))")
             }
         }
+    }
+}
+
+struct DSDevicesRegisterCommand: AsyncParsableCommand {
+    static let configuration = CommandConfiguration(
+        commandName: "register",
+        abstract: "Register a device by its UDID",
+        discussion: "Apple frees a registered device's place in the account only once a year."
+    )
+
+    @Option(help: "The device's UDID") var udid: String
+    @Option(help: "The name to list the device under") var name: String
+
+    func run() async throws {
+        let context = try SigningContext(
+            auth: try AuthToken.saved().authData(),
+            targetDevice: .init(udid: udid, name: name)
+        )
+        try await DeveloperServicesAddDeviceOperation(context: context).perform()
+        print("\(name) is registered")
     }
 }

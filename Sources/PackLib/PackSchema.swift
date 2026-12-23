@@ -22,6 +22,9 @@ public struct PackSchemaBase: Codable, Sendable {
 
     public var extensions: [Extension]?
 
+    /// An Apple Watch app that is already built, embedded at `Watch/` in the iPhone app.
+    public var watchApp: WatchApp?
+
     /// Skip auto-creating the LSP support file if it's missing.
     public var skipLSP: Bool?
 
@@ -32,11 +35,23 @@ public struct PackSchemaBase: Codable, Sendable {
         public var resources: [String]?
         public var entitlementsPath: String?
     }
+
+    public struct WatchApp: Codable, Sendable {
+        public var path: String
+        public var entitlementsPath: String?
+
+        public func directory(inApp baseDir: URL) -> URL {
+            baseDir
+                .appendingPathComponent("Watch", isDirectory: true)
+                .appendingPathComponent(URL(fileURLWithPath: path).lastPathComponent, isDirectory: true)
+        }
+    }
 }
 
 @dynamicMemberLookup
 public struct PackSchema: Sendable {
     public typealias Extension = PackSchemaBase.Extension
+    public typealias WatchApp = PackSchemaBase.WatchApp
 
     public enum IDSpecifier: Sendable {
         case orgID(String)

@@ -190,6 +190,7 @@ public struct DeveloperServicesAddAppOperation: DeveloperServicesOperation {
     /// that the app has).
     private func addApp(
         _ app: URL,
+        isWatchApp: Bool,
         isFreeTeam: Bool
     ) async throws -> ProvisioningInfo {
         let infoURL = app.appendingPathComponent("Info.plist")
@@ -313,7 +314,8 @@ public struct DeveloperServicesAddAppOperation: DeveloperServicesOperation {
             context: self.context,
             bundleID: newBundleID,
             signingInfo: signingInfo,
-            entitlements: entitlements
+            entitlements: entitlements,
+            includesWatches: isWatchApp
         ).perform()
 
         if let sharedGroup {
@@ -398,6 +400,9 @@ public struct DeveloperServicesAddAppOperation: DeveloperServicesOperation {
             apps += plugins.implicitContents.filter { $0.pathExtension.lowercased() == "appex" }
         }
 
+        let watchApps = WatchApps.embedded(in: root)
+        apps += watchApps
+
         let isFreeTeam = try await context.auth.team()?.isFree == true
 
         return try await withThrowingTaskGroup(
@@ -406,7 +411,7 @@ public struct DeveloperServicesAddAppOperation: DeveloperServicesOperation {
         ) { group in
             for app in apps {
                 group.addTask {
-                    let info = try await addApp(app, isFreeTeam: isFreeTeam)
+                    let info = try await addApp(app, isWatchApp: watchApps.contains(app), isFreeTeam: isFreeTeam)
                     return (app, info)
                 }
             }
