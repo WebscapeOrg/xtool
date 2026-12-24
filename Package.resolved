@@ -492,7 +492,7 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/WebscapeOrg/zsign",
       "state" : {
-        "revision" : "c1b0d6bd63d8536c7fffabae786dd10f02805f7a"
+        "revision" : "77c4f31bbd5c9d1b68762d455f9ccd7afd6280b6"
       }
     }
   ],
