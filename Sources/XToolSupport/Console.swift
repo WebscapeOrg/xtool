@@ -1,43 +1,40 @@
 import Foundation
 import XKit
 import XUtils
-import NIOPosix
-import NIOCore
 
 enum Console {
-    private static func withStdio<T>(
-        _ body: (
-            _ stdin: NIOAsyncChannelInboundStream<ByteBuffer>,
-            _ stdout: NIOAsyncChannelOutboundWriter<ByteBuffer>
-        ) async throws -> T
-    ) async throws -> T {
-        try await NIOPipeBootstrap(group: .singletonMultiThreadedEventLoopGroup)
-            .takingOwnershipOfDescriptors(
-                input: FileDescriptor.standardInput.duplicate().rawValue,
-                output: FileDescriptor.standardOutput.duplicate().rawValue
-            )
-            .flatMapThrowing { try NIOAsyncChannel(wrappingChannelSynchronously: $0) }
-            .get()
-            .executeThenClose { try await body($0, $1) }
+    /// Asks for one line. An error names `question`, or the last line of the message.
+    static func prompt(_ message: String, asking question: String? = nil) async throws -> String {
+        guard standardInputCanAnswer else {
+            throw unanswered(question ?? message, because: "standard input is not a terminal or a pipe, so nobody can answer.")
+        }
+
+        print(message, terminator: "")
+        fflush(stdoutSafe)
+
+        guard let answer = await readAnswer() else {
+            throw unanswered(question ?? message, because: "standard input ended without an answer.")
+        }
+        return answer
     }
 
-    static func prompt(_ message: String) async throws -> String {
-        try await withStdio { stdin, stdout in
-            try await stdout.write(ByteBuffer(bytes: message.utf8))
+    private static var standardInputCanAnswer: Bool {
+        var status = stat()
+        guard fstat(STDIN_FILENO, &status) == 0 else { return false }
+        let kind = status.st_mode & S_IFMT
+        return kind == S_IFIFO || kind == S_IFSOCK || isatty(STDIN_FILENO) == 1
+    }
 
-            fflush(stdoutSafe)
+    private static func unanswered(_ message: String, because reason: String) -> Error {
+        let ends = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ":"))
+        let question = message.trimmingCharacters(in: ends).components(separatedBy: .newlines).last ?? ""
+        return Error("Cannot ask \"\(question)\": \(reason)")
+    }
 
-            var data = Data()
-            for try await chunk in stdin {
-                let view = chunk.readableBytesView
-                if let endIndex = view.firstIndex(of: UInt8(ascii: "\n")) {
-                    data += view[..<endIndex]
-                    break
-                } else {
-                    data += view
-                }
-            }
-            return String(decoding: data, as: UTF8.self)
+    /// The next line of standard input, or nil if it ended. Reading blocks, so it gets a thread of its own.
+    private static func readAnswer() async -> String? {
+        await withCheckedContinuation { continuation in
+            Thread.detachNewThread { continuation.resume(returning: readLine()) }
         }
     }
 
@@ -55,10 +52,7 @@ enum Console {
     }
 
     static func getPassword(_ message: String) async throws -> String {
-        if !message.isEmpty {
-            print(message, terminator: "")
-        }
-        let password = try await withoutEcho { try await prompt("") }
+        let password = try await withoutEcho { try await prompt(message) }
         print()
         return password
     }
@@ -90,10 +84,10 @@ enum Console {
         #endif
     }
 
-    static func chooseNumber(in range: Range<Int>) async throws -> Int {
+    static func chooseNumber(in range: Range<Int>, asking question: String? = nil) async throws -> Int {
         let message = "Choice (\(range.lowerBound)-\(range.upperBound - 1)): "
         while true {
-            if let choice = try await Int(prompt(message)), range.contains(choice) {
+            if let choice = try await Int(prompt(message, asking: question)), range.contains(choice) {
                 return choice
             }
         }
@@ -111,11 +105,12 @@ enum Console {
         case 1:
             return elements[0]
         default:
-            print(multiPrompt())
+            let question = multiPrompt()
+            print(question)
             try elements.enumerated().forEach { index, element in
                 try print("\(index): \(formatter(element))")
             }
-            let choice = try await chooseNumber(in: elements.indices)
+            let choice = try await chooseNumber(in: elements.indices, asking: question)
             return elements[choice]
         }
     }

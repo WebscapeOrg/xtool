@@ -4,7 +4,12 @@ import ConcurrencyExtras
 
 final class XToolAuthDelegate: TwoFactorAuthDelegate {
     func fetchCode() async -> String? {
-        try? await Console.prompt("Code: ")
+        do {
+            return try await Console.prompt("Code: ")
+        } catch {
+            print(error)
+            return nil
+        }
     }
 }
 
@@ -88,6 +93,7 @@ actor XToolInstallerDelegate: IntegratedInstallerDelegate {
         do {
             return try await Console.confirm("Continue?")
         } catch {
+            print(error)
             return false
         }
     }
