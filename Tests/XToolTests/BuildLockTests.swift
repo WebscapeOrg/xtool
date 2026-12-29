@@ -30,6 +30,9 @@ private final class Folder {
         return errno == EWOULDBLOCK
     }
 
+    /// Wait for it after a close: a program that another test is just starting holds a copy of the descriptor until it runs.
+    var isFree: Bool { (try? takenByAnother()) == false }
+
     deinit {
         try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
     }
@@ -90,7 +93,8 @@ struct BuildLockTests {
         #expect(try folder.takenByAnother())
         #expect(BuildLock.holder(of: folder.lockPath) == getpid())
         close(descriptor)
-        #expect(!(try folder.takenByAnother()))
+        try await waitUntil { folder.isFree }
+        #expect(folder.isFree)
         #expect(warnings.recorded.isEmpty)
     }
 
@@ -180,7 +184,8 @@ struct BuildLockTests {
         let descriptor = try #require(try await BuildLock.lock(in: folder.url, warn: warnings.record) { _ in })
         #expect(try folder.takenByAnother())
         close(descriptor)
-        #expect(!(try folder.takenByAnother()))
+        try await waitUntil { folder.isFree }
+        #expect(folder.isFree)
         #expect(warnings.recorded.isEmpty)
     }
 
