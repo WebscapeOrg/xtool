@@ -5,36 +5,45 @@ import XUtils
 enum Console {
     /// Asks for one line. An error names `question`, or the last line of the message.
     static func prompt(_ message: String, asking question: String? = nil) async throws -> String {
-        guard standardInputCanAnswer else {
-            throw unanswered(question ?? message, because: "standard input is not a terminal or a pipe, so nobody can answer.")
-        }
-
         print(message, terminator: "")
         fflush(stdoutSafe)
 
-        guard let answer = await readAnswer() else {
-            throw unanswered(question ?? message, because: "standard input ended without an answer.")
+        guard let answer = try await nextLine() else {
+            print()
+            let ends = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ":"))
+            let asked = (question ?? message).trimmingCharacters(in: ends).components(separatedBy: .newlines).last ?? ""
+            throw Error("Cannot ask \"\(asked)\": standard input ended without an answer.")
         }
         return answer
     }
 
-    private static var standardInputCanAnswer: Bool {
-        var status = stat()
-        guard fstat(STDIN_FILENO, &status) == 0 else { return false }
-        let kind = status.st_mode & S_IFMT
-        return kind == S_IFIFO || kind == S_IFSOCK || isatty(STDIN_FILENO) == 1
+    /// The next line of standard input, or nil if it ended. Reading blocks, so it gets a thread of its own, which a cancelled question
+    /// leaves behind.
+    private static func nextLine() async throws -> String? {
+        let answers = AsyncStream<String?> { answers in
+            Thread.detachNewThread {
+                answers.yield(readOneLine())
+                answers.finish()
+            }
+        }
+        for await answer in answers { return answer }
+        throw CancellationError()
     }
 
-    private static func unanswered(_ message: String, because reason: String) -> Error {
-        let ends = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ":"))
-        let question = message.trimmingCharacters(in: ends).components(separatedBy: .newlines).last ?? ""
-        return Error("Cannot ask \"\(question)\": \(reason)")
-    }
-
-    /// The next line of standard input, or nil if it ended. Reading blocks, so it gets a thread of its own.
-    private static func readAnswer() async -> String? {
-        await withCheckedContinuation { continuation in
-            Thread.detachNewThread { continuation.resume(returning: readLine()) }
+    /// `readLine()` holds a lock that `exit()` waits for, so a cancelled question would keep the process from ending.
+    private static func readOneLine() -> String? {
+        var line = Data()
+        var byte: UInt8 = 0
+        while true {
+            let count = read(STDIN_FILENO, &byte, 1)
+            if count == 1, byte != UInt8(ascii: "\n") {
+                line.append(byte)
+            } else if count == 1 || count == 0 && !line.isEmpty {
+                if line.last == UInt8(ascii: "\r") { line.removeLast() }
+                return String(decoding: line, as: UTF8.self)
+            } else if count == 0 || errno != EINTR {
+                return nil
+            }
         }
     }
 

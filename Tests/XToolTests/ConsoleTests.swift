@@ -13,16 +13,15 @@ private let unanswered: Int32 = 21
             useAsStandardInput(open("/dev/null", O_RDONLY))
             await report { try await Console.prompt("Package name: ") }
         })
-        #expect(result.told == "Cannot ask \"Package name\": standard input is not a terminal or a pipe, so nobody can answer.")
+        #expect(result.told == "Cannot ask \"Package name\": standard input ended without an answer.")
     }
 
-    @Test func aFileAnswersNothing() async throws {
-        let result = try #require(await #expect(processExitsWith: .exitCode(unanswered), observing: [\.standardErrorContent]) {
-            useAsStandardInput(fileno(tmpfile()))
-            await report { try await Console.prompt("Package name: ") }
+    @Test func aFileAnswers() async throws {
+        let result = try #require(await #expect(processExitsWith: .exitCode(answered), observing: [\.standardErrorContent]) {
+            useAsStandardInput(file(holding: "Sample\r\nyes\n"))
+            await report { try await (Console.prompt("Package name: "), Console.confirm("Continue?")) }
         })
-        #expect(result.told.contains("Package name"))
-        #expect(result.told.contains("nobody can answer"))
+        #expect(result.told == "(\"Sample\", true)")
     }
 
     @Test func aClosedInputAnswersNothing() async throws {
@@ -30,8 +29,7 @@ private let unanswered: Int32 = 21
             close(STDIN_FILENO)
             await report { try await Console.prompt("Package name: ") }
         })
-        #expect(result.told.contains("Package name"))
-        #expect(result.told.contains("nobody can answer"))
+        #expect(result.told.contains("\"Package name\""))
     }
 
     @Test func aPipeThatEndsAnswersNothing() async throws {
@@ -61,25 +59,33 @@ private let unanswered: Int32 = 21
     }
 
     @Test func aSignInCodeThatNobodyCanEnterIsReported() async throws {
-        let result = try #require(await #expect(
-            processExitsWith: .exitCode(answered), observing: [\.standardErrorContent, \.standardOutputContent]
-        ) {
+        let result = try #require(await #expect(processExitsWith: .exitCode(answered), observing: [\.standardErrorContent]) {
             useAsStandardInput(open("/dev/null", O_RDONLY))
             await report { await XToolAuthDelegate().fetchCode() ?? "no code" }
         })
-        #expect(result.told == "no code")
-        #expect(String(decoding: result.standardOutputContent, as: UTF8.self).contains("Cannot ask \"Code\""))
+        #expect(result.told == "Cannot ask \"Code\": standard input ended without an answer.\nno code")
     }
 
     @Test func aRevocationThatNobodyCanConfirmIsRefusedAndReported() async throws {
-        let result = try #require(await #expect(
-            processExitsWith: .exitCode(answered), observing: [\.standardErrorContent, \.standardOutputContent]
-        ) {
+        let result = try #require(await #expect(processExitsWith: .exitCode(answered), observing: [\.standardErrorContent]) {
             useAsStandardInput(open("/dev/null", O_RDONLY))
             await report { await XToolInstallerDelegate().confirmRevocation(of: []) }
         })
-        #expect(result.told == "false")
-        #expect(String(decoding: result.standardOutputContent, as: UTF8.self).contains("Cannot ask \"Continue? (yes/no)\""))
+        #expect(result.told == "Cannot ask \"Continue? (yes/no)\": standard input ended without an answer.\nfalse")
+    }
+
+    /// The alarm ends a process that would wait for the answer for ever.
+    @Test func aCancelledQuestionLetsTheProcessEnd() async throws {
+        let result = try #require(await #expect(processExitsWith: .exitCode(unanswered), observing: [\.standardErrorContent]) {
+            alarm(20)
+            let nobodyWrites = Pipe()
+            useAsStandardInput(nobodyWrites.fileHandleForReading.fileDescriptor)
+            let question = Task { try await Console.confirm("Continue?") }
+            try await Task.sleep(for: .milliseconds(300))
+            question.cancel()
+            await report { try await question.value }
+        })
+        #expect(result.told.contains("CancellationError"))
     }
 
     @Test func aPasswordIsNamedByItsQuestion() async throws {
@@ -157,6 +163,13 @@ private func report(_ question: () async throws -> some Any) async -> Never {
 
 private func useAsStandardInput(_ descriptor: Int32) {
     precondition(dup2(descriptor, STDIN_FILENO) == STDIN_FILENO)
+}
+
+private func file(holding text: String) -> Int32 {
+    let file = fileno(tmpfile())
+    write(file, text, text.utf8.count)
+    lseek(file, 0, SEEK_SET)
+    return file
 }
 
 /// The reading end of a pipe whose writing end is closed.

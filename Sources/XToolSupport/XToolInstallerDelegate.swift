@@ -1,5 +1,6 @@
 import Foundation
 import XKit
+import XUtils
 import ConcurrencyExtras
 
 final class XToolAuthDelegate: TwoFactorAuthDelegate {
@@ -7,7 +8,7 @@ final class XToolAuthDelegate: TwoFactorAuthDelegate {
         do {
             return try await Console.prompt("Code: ")
         } catch {
-            print(error)
+            if !(error is CancellationError) { stderrPrint("\(error)") }
             return nil
         }
     }
@@ -93,7 +94,7 @@ actor XToolInstallerDelegate: IntegratedInstallerDelegate {
         do {
             return try await Console.confirm("Continue?")
         } catch {
-            print(error)
+            if !(error is CancellationError) { stderrPrint("\(error)") }
             return false
         }
     }
