@@ -56,6 +56,8 @@ public struct Certificate: Codable, Sendable {
         try subjectAttribute(.NameAttributes.organizationalUnitName)
     }
 
+    /// Hex-encoded without leading zeros, which is the only form that the App Store Connect API's
+    /// `filter[serialNumber]` matches. Its lists give the zeros: "0E41…" for "E41…".
     public func serialNumber() -> String {
         // big endian, hex-encoded
         let content = raw.serialNumber.bytes.lazy
@@ -63,6 +65,12 @@ public struct Certificate: Codable, Sendable {
             .joined()
             .drop { $0 == "0" }
         return String(content)
+    }
+
+    /// Whether `serialNumber`, hex-encoded as in a list of the App Store Connect API, is this
+    /// certificate's. Neither case nor leading zeros matter.
+    public func hasSerialNumber(_ serialNumber: String) -> Bool {
+        serialNumber.uppercased().drop { $0 == "0" } == self.serialNumber()[...]
     }
 
     public func wasIssuedBefore(_ other: Certificate) -> Bool {

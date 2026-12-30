@@ -160,6 +160,8 @@ let package = Package(
                 "PackLib",
                 "XKit",
                 "XToolSupport",
+                .product(name: "Crypto", package: "swift-crypto"),
+                .product(name: "X509", package: "swift-certificates"),
             ],
             resources: [.copy("Fixtures")],
             swiftSettings: swiftSettings,
