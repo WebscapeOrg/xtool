@@ -74,10 +74,17 @@ final class BuildTermination: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         guard source == nil else { return }
-        signal(SIGTERM, SIG_IGN)
         let source = DispatchSource.makeSignalSource(signal: SIGTERM)
+        let registered = DispatchSemaphore(value: 0)
         source.setEventHandler { [self] in terminate() }
+        source.setRegistrationHandler { registered.signal() }
         source.resume()
+        // Invariant: SIGTERM is never ignored before the source watches it, or one that arrives now is lost.
+        registered.wait()
+        #if !os(Linux)
+        // Linux's libdispatch has put its own handler in place, which this would replace.
+        signal(SIGTERM, SIG_IGN)
+        #endif
         self.source = source
     }
 

@@ -66,10 +66,9 @@ struct BSPSourcePathProxy {
             throw Console.Error("BSP proxy: pipe() failed")
         }
         let (outReadFd, outWriteFd) = (outPipe[0], outPipe[1])
-        defer {
-            close(outReadFd)
-            close(outWriteFd)
-        }
+        defer { close(outReadFd) }
+        // Invariant: only the child keeps the writing end, so reading ends when the child does. Kept
+        // here as well, it left a proxy waiting for ever after its editor had gone.
         // The child's stdout is pumped through a raw pipe with POSIX reads:
         // Subprocess's `.sequence` (AsyncBuffers) and Foundation FileHandle
         // reads both consume bytes on this Linux toolchain without ever
@@ -77,7 +76,7 @@ struct BSPSourcePathProxy {
         let result = try await Subprocess.run(
             invocation,
             input: .inputWriter,
-            output: .fileDescriptor(FileDescriptor(rawValue: outWriteFd), closeAfterSpawningProcess: false),
+            output: .fileDescriptor(FileDescriptor(rawValue: outWriteFd), closeAfterSpawningProcess: true),
             error: .currentStandardError,
         ) { execution in
             let stdin = execution.standardInputWriter
