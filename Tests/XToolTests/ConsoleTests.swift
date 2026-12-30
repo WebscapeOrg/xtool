@@ -24,9 +24,10 @@ private let unanswered: Int32 = 21
         #expect(result.told == "(\"Sample\", true)")
     }
 
-    @Test func aClosedInputAnswersNothing() async throws {
+    @Test func anInputThatCannotBeReadAnswersNothing() async throws {
         let result = try #require(await #expect(processExitsWith: .exitCode(unanswered), observing: [\.standardErrorContent]) {
-            close(STDIN_FILENO)
+            // Reading fails as from a closed descriptor, whose number would go to the next file that any thread opens.
+            useAsStandardInput(open("/dev/null", O_WRONLY))
             await report { try await Console.prompt("Package name: ") }
         })
         #expect(result.told.contains("\"Package name\""))
