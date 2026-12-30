@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import ConcurrencyExtras
 import Dependencies
 import XKit
 
@@ -55,6 +56,41 @@ struct DirectoryStorageTests {
 
         #expect(try permissions(dataDirectory) == 0o700)
         #expect(try permissions(file) == 0o600)
+    }
+
+    @Test
+    func filesThatAnotherXtoolTakesAwayAreNoError() throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        for round in 0..<20 {
+            let directory = root.appendingPathComponent("\(round)")
+            let data = directory.appendingPathComponent("data")
+            try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
+            let paths = (0..<100).map { data.appendingPathComponent(".other.\($0).tmp").path }
+
+            let (isOver, hasBegun, hasEnded) = (LockIsolated(false), DispatchSemaphore(value: 0), DispatchSemaphore(value: 0))
+            Thread.detachNewThread {
+                for path in paths { FileManager.default.createFile(atPath: path, contents: nil) }
+                hasBegun.signal()
+                while !isOver.value {
+                    for path in paths { unlink(path) }
+                    for path in paths { FileManager.default.createFile(atPath: path, contents: nil) }
+                }
+                hasEnded.signal()
+            }
+            hasBegun.wait()
+            defer {
+                isOver.setValue(true)
+                hasEnded.wait()
+            }
+
+            try withDependencies {
+                $0.persistentDirectory = directory
+            } operation: {
+                try DirectoryStorage().setString("secret", forKey: "token")
+            }
+            #expect(try permissions(data.appendingPathComponent("token")) == 0o600)
+        }
     }
 
     @Test

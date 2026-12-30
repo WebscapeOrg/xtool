@@ -148,10 +148,16 @@ public struct DirectoryStorage: KeyValueStorage {
         try restrict(path, to: 0o700, fileManager: fileManager)
         for name in try fileManager.contentsOfDirectory(atPath: path) {
             let child = base.appendingPathComponent(name).path
-            // attributesOfItem doesn't follow symlinks, so this skips anything that isn't a plain file.
-            guard try fileManager.attributesOfItem(atPath: child)[.type] as? FileAttributeType == .typeRegular
-                else { continue }
-            try restrict(child, to: 0o600, fileManager: fileManager)
+            do {
+                // attributesOfItem doesn't follow symlinks, so this skips anything that isn't a plain file.
+                guard try fileManager.attributesOfItem(atPath: child)[.type] as? FileAttributeType == .typeRegular
+                    else { continue }
+                try restrict(child, to: 0o600, fileManager: fileManager)
+            } catch let error as CocoaError where [.fileReadNoSuchFile, .fileNoSuchFile].contains(error.code) {
+                // Another xtool has renamed or removed it since the folder was listed. As an error it would keep
+                // this one from storing its value, such as the key of a certificate that Apple has just issued.
+                continue
+            }
         }
 
         securedDirectories.withValue { _ = $0.insert(path) }
